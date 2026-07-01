@@ -1,0 +1,83 @@
+// Copyright 2026 Muhammad Waleed
+// Licensed under the Apache License, Version 2.0
+// Author: Muhammad Waleed
+
+syntax = "proto3";
+package taafi.orchestrator;
+
+service OrchestratorService {
+  rpc RegisterAgent(RegisterRequest) returns (RegisterResponse);
+  rpc SubmitIncident(IncidentSubmission) returns (IncidentResult);
+  rpc GetApproval(ApprovalRequest) returns (ApprovalResponse);
+  rpc SyncMemory(MemorySyncRequest) returns (MemorySyncResponse);
+  rpc PushFix(FixPush) returns (FixPushResponse);
+}
+
+message RegisterRequest {
+  string agent_id = 1;
+  string db_type = 2;
+  string hostname = 3;
+}
+
+message RegisterResponse {
+  bool success = 1;
+  string token = 2;
+}
+
+message IncidentSubmission {
+  string agent_id = 1;
+  string incident_type = 2;
+  string severity = 3;
+  string description = 4;
+  repeated string affected_tables = 5;
+  string query = 6;
+  int64 timestamp = 7;
+}
+
+message IncidentResult {
+  bool success = 1;
+  string incident_id = 2;
+  string action_taken = 3;
+}
+
+message ApprovalRequest {
+  string approval_id = 1;
+  string incident_id = 2;
+  string fix_description = 3;
+  string fix_sql = 4;
+  double risk_score = 5;
+}
+
+message ApprovalResponse {
+  bool approved = 1;
+  string reviewer = 2;
+}
+
+message MemoryPatternData {
+  string pattern_hash = 1;
+  string incident_type = 2;
+  string affected_tables = 3;
+  string fix_type = 4;
+  string fix_sql = 5;
+  int64 success_count = 6;
+  int64 failure_count = 7;
+}
+
+message MemorySyncRequest {
+  string agent_id = 1;
+  repeated MemoryPatternData local_patterns = 2;
+}
+
+message MemorySyncResponse {
+  repeated MemoryPatternData new_patterns = 1;
+}
+
+message FixPush {
+  string agent_id = 1;
+  string fix_id = 2;
+  string sql = 3;
+}
+
+message FixPushResponse {
+  bool success = 1;
+}

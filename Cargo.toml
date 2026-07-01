@@ -1,0 +1,37 @@
+# Copyright 2026 Muhammad Waleed
+# Licensed under the Apache License, Version 2.0
+# Author: Muhammad Waleed
+
+[package]
+name = "taafi-orchestrator"
+version = "0.1.0"
+edition = "2021"
+authors = ["Muhammad Waleed"]
+license = "Apache-2.0"
+
+[dependencies]
+tokio = { version = "1", features = ["full"] }
+tonic = { version = "0.11", features = ["tls"] }
+prost = "0.12"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["json", "env-filter"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+reqwest = { version = "0.12", features = ["json"] }
+sha3 = "0.10"
+zeroize = { version = "1", features = ["derive"] }
+sqlx = { version = "0.7", features = ["runtime-tokio", "postgres"] }
+redis = { version = "0.25", features = ["tokio-comp"] }
+async-trait = "0.1"
+thiserror = "1"
+uuid = { version = "1", features = ["v4", "serde"] }
+chrono = { version = "0.4", features = ["serde"] }
+aes-gcm = "0.10"
+rand = "0.8"
+regex = "1"
+axum = { version = "0.7", features = ["json"] }
+tower-http = { version = "0.5", features = ["cors"] }
+jsonwebtoken = "9"
+
+[build-dependencies]
+tonic-build = "0.11"
