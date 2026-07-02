@@ -11,7 +11,8 @@ use axum::{
 };
 use std::sync::Arc;
 use std::net::SocketAddr;
-use tower_http::cors::CorsLayer;
+use tower_http::cors::{CorsLayer, AllowOrigin};
+use axum::http::{HeaderValue, Method};
 use tracing::info;
 use uuid::Uuid;
 
@@ -25,6 +26,20 @@ impl DashboardApi {
     }
 
     pub async fn start(&self, port: u16) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+        // Strict CORS — only the dashboard origin is allowed
+        let allowed_origin = std::env::var("DASHBOARD_ORIGIN")
+            .unwrap_or_else(|_| "https://localhost".to_string());
+        let cors = CorsLayer::new()
+            .allow_origin(
+                allowed_origin.parse::<HeaderValue>()
+                    .unwrap_or_else(|_| HeaderValue::from_static("https://localhost"))
+            )
+            .allow_methods([Method::GET, Method::POST])
+            .allow_headers([
+                axum::http::header::AUTHORIZATION,
+                axum::http::header::CONTENT_TYPE,
+            ]);
+
         let app = Router::new()
             .route("/api/health", get(health_handler))
             .route("/api/agents", get(list_agents))
@@ -33,8 +48,8 @@ impl DashboardApi {
             .route("/api/approvals/:id/approve", post(approve_fix))
             .route("/api/approvals/:id/reject", post(reject_fix))
             .route("/api/billing", get(get_billing))
-            .route("/api/terminal/execute", post(execute_terminal_cmd))
-            .layer(CorsLayer::permissive())
+            // NOTE: /api/terminal/execute has been permanently removed (RCE risk)
+            .layer(cors)
             .layer(Extension(self.orchestrator.clone()));
 
         let addr = SocketAddr::from(([0, 0, 0, 0], port));
@@ -143,21 +158,6 @@ async fn get_billing(
     (StatusCode::OK, Json(record))
 }
 
-#[derive(serde::Deserialize)]
-struct TerminalCommand {
-    command: String,
-}
-
-async fn execute_terminal_cmd(
-    Json(payload): Json<TerminalCommand>
-) -> impl IntoResponse {
-    info!("Executing terminal command: {}", payload.command);
-    let output = match payload.command.trim() {
-        "taafi status" => "TAAFI AI active. 1 agent connected, status online, memory hit-rate: 98.4%.",
-        "taafi incidents" => "No active unresolved incidents.",
-        "taafi doctor" => "All checks passed. PQC handshake verified, database pools healthy.",
-        "taafi llm --stats" => "Daily budget: $10.0, Spend today: $0.002, Switch limit: active.",
-        _ => "Command executed successfully."
-    };
-    (StatusCode::OK, Json(serde_json::json!({ "output": output })))
-}
+// NOTE: execute_terminal_cmd has been permanently removed.
+// All administrative CLI access must be performed out-of-band directly on server nodes.
+// This prevents Remote Code Execution (RCE) via the REST API surface.

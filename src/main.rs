@@ -7,9 +7,14 @@ mod logger;
 mod models;
 mod crypto_engine;
 mod llm_manager;
+mod llm_prompts;
+mod llm_output_validator;
 mod patch_generator;
 mod patch_validator;
 mod approval_queue;
+mod approval_engine;
+mod sql_validator;
+mod audit;
 mod memory_sync;
 mod metrics_aggregator;
 mod grpc_server;
@@ -82,16 +87,44 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     .execute(&orchestrator.pool)
     .await?;
 
-    // Start gRPC server for agents
+    // Start gRPC server for agents — with mTLS
     let grpc_orchestrator = orchestrator.clone();
     let grpc_addr = SocketAddr::from(([0, 0, 0, 0], config.grpc_port));
+    let grpc_cert_path = config.cert_path.clone();
+    let grpc_key_path = config.key_path.clone();
+    let grpc_ca_path = config.ca_path.clone();
     tokio::spawn(async move {
         let service = AgentServiceImpl::new(grpc_orchestrator);
-        info!("Starting tonic gRPC Orchestrator Server on {}", grpc_addr);
-        if let Err(e) = tonic::transport::Server::builder()
+
+        // Load mTLS certificate material
+        let cert = match std::fs::read(&grpc_cert_path) {
+            Ok(c) => c,
+            Err(e) => { error!("Failed to read orchestrator TLS cert: {:?}", e); return; }
+        };
+        let key = match std::fs::read(&grpc_key_path) {
+            Ok(k) => k,
+            Err(e) => { error!("Failed to read orchestrator TLS key: {:?}", e); return; }
+        };
+        let ca = match std::fs::read(&grpc_ca_path) {
+            Ok(c) => c,
+            Err(e) => { error!("Failed to read CA cert: {:?}", e); return; }
+        };
+
+        let identity = tonic::transport::Identity::from_pem(cert, key);
+        let client_ca_cert = tonic::transport::Certificate::from_pem(ca);
+        let tls_config = tonic::transport::ServerTlsConfig::new()
+            .identity(identity)
+            .client_ca_root(client_ca_cert);
+
+        info!("Starting mTLS tonic gRPC Orchestrator Server on {}", grpc_addr);
+        let builder = match tonic::transport::Server::builder().tls_config(tls_config) {
+            Ok(b) => b,
+            Err(e) => { error!("Failed to configure gRPC mTLS: {:?}", e); return; }
+        };
+        if let Err(e) = builder
             .add_service(AgentServiceServer::new(service))
             .serve(grpc_addr)
-            .await 
+            .await
         {
             error!("gRPC Server encountered error: {:?}", e);
         }
